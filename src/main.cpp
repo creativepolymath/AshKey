@@ -1,3 +1,12 @@
+/**
+ * @file main.cpp
+ * @brief This file implements a BLE HID keyboard using the ESP32.
+ * 
+ * The program sets up a BLE HID device that can send keyboard inputs
+ * to a connected client. It uses six buttons to send different key
+ * combinations, such as Ctrl+C, Ctrl+V, and function keys.
+ */
+
 #define US_KEYBOARD 1
 
 #include <Arduino.h>
@@ -6,8 +15,14 @@
 #include "HIDTypes.h"
 #include "HIDKeyboardTypes.h"
 
+/**
+ * @brief Number of buttons and their corresponding GPIO pins.
+ */
 #define NUM_BUTTONS 6
 const uint8_t BUTTON_PINS[NUM_BUTTONS] = {0, 1, 2, 3, 5, 6};
+/**
+ * @brief Messages to print when each button is pressed.
+ */
 const char* BUTTON_MESSAGES[NUM_BUTTONS] = {
     "Button 1 Pressed\n",
     "Button 2 Pressed\n",
@@ -17,18 +32,29 @@ const char* BUTTON_MESSAGES[NUM_BUTTONS] = {
     "Button 6 Pressed\n"
 };
 
+/**
+ * @brief Array to store the last press time for each button to implement debouncing.
+ */
 unsigned long lastPressTimes[NUM_BUTTONS] = {0};
 const unsigned long debounceDelay = 300;
 
+/**
+ * @brief HID report ID and device name.
+ */
 #define REPORT_ID_KEYBOARD 0x01
 #define DEVICE_NAME "AshKey 1.2"
 
+/**
+ * @brief Flag to indicate BLE connection status.
+ */
 bool isBleConnected = false;
 
 // Vol Up   Vol Dn   Mute
 // Space    Ctrl_V   Ctrl_C
 
-// --- Function Declarations ---
+/**
+ * @brief Function declarations for BLE tasks and key sending.
+ */
 void bluetoothTask(void*);
 void typeText(const char* text);
 void sendCtrlC();
@@ -38,22 +64,37 @@ void sendCtrlF10();
 void sendCtrlF11();
 void sendCtrlF12();
 
+/**
+ * @brief BLE HID device and characteristics for input and output.
+ */
 BLEHIDDevice* hid;
 BLECharacteristic* input;
 BLECharacteristic* output;
 
+/**
+ * @brief Structure for input report to send key presses.
+ */
 struct InputReport {
     uint8_t modifiers;
     uint8_t reserved;
     uint8_t pressedKeys[6];
 };
 
+/**
+ * @brief Structure for output report to receive LED states.
+ */
 struct OutputReport {
     uint8_t leds;
 };
 
+/**
+ * @brief Constant for no key pressed state.
+ */
 const InputReport NO_KEY_PRESSED = { };
 
+/**
+ * @brief HID report map for the keyboard.
+ */
 static const uint8_t REPORT_MAP[] = {
     USAGE_PAGE(1),      0x01,
     USAGE(1),           0x06,
@@ -91,7 +132,9 @@ static const uint8_t REPORT_MAP[] = {
     END_COLLECTION(0)
 };
 
-// --- BLE Callbacks ---
+/**
+ * @brief BLE server callbacks to handle connection and disconnection events.
+ */
 class BleKeyboardCallbacks : public BLEServerCallbacks {
     void onConnect(BLEServer* server) {
         isBleConnected = true;
@@ -108,6 +151,9 @@ class BleKeyboardCallbacks : public BLEServerCallbacks {
     }
 };
 
+/**
+ * @brief BLE characteristic callbacks to handle output report writes.
+ */
 class OutputCallbacks : public BLECharacteristicCallbacks {
     void onWrite(BLECharacteristic* characteristic) {
         OutputReport* report = (OutputReport*) characteristic->getData();
@@ -116,7 +162,9 @@ class OutputCallbacks : public BLECharacteristicCallbacks {
     }
 };
 
-// --- Setup ---
+/**
+ * @brief Arduino setup function to initialize serial communication and start the Bluetooth task.
+ */
 void setup() {
     Serial.begin(115200);
     for (int i = 0; i < NUM_BUTTONS; i++) {
@@ -125,7 +173,9 @@ void setup() {
     xTaskCreate(bluetoothTask, "bluetooth", 20000, NULL, 5, NULL);
 }
 
-// --- Main Loop ---
+/**
+ * @brief Arduino main loop to check button states and send corresponding key presses.
+ */
 void loop() {
     if (!isBleConnected) {
         delay(50);
@@ -155,7 +205,9 @@ void loop() {
     delay(10);
 }
 
-// --- Bluetooth Setup ---
+/**
+ * @brief Task to set up and start the BLE HID device and services.
+ */
 void bluetoothTask(void*) {
     BLEDevice::init(DEVICE_NAME);
     BLEServer* server = BLEDevice::createServer();
@@ -188,7 +240,9 @@ void bluetoothTask(void*) {
     delay(portMAX_DELAY);
 }
 
-// --- Key Send Functions ---
+/**
+ * @brief Functions to send specific key combinations over BLE.
+ */
 void typeText(const char* text) {
     int len = strlen(text);
     for (int i = 0; i < len; i++) {
